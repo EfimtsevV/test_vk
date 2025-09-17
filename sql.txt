@@ -1,0 +1,50 @@
+--писал на СУБД PostgreSQL, поэтому пришлось чуть-чуть изменить название таблицы и столбца времени(зарезервированные слова)
+CREATE TABLE table_vk (
+    userId INT,
+    eventName VARCHAR(20),
+    time_t TIMESTAMP,
+    product INT
+);
+WITH launches AS (
+    SELECT 
+        userId,
+        MIN(time_t) AS launch_time,
+        DATE_TRUNC('week', MIN(time_t)) AS week_start,
+        MIN(time_t) + INTERVAL '14 days' AS week_plus_14 
+    FROM 
+        table_vk
+    WHERE 
+        eventName = 'launch'
+        AND time_t >= '2024-03-01'
+        AND product IS NOT NULL
+    GROUP BY 
+        userId
+),
+
+updates AS (
+    SELECT 
+        l.userId,
+        l.week_start,
+        MAX(CASE WHEN t.eventName = 'update' 
+                 AND t.time_t BETWEEN l.launch_time  AND l.week_plus_14 
+                 AND t.product IS NOT NULL
+                 THEN 1 ELSE 0 END) AS update_users
+    FROM 
+        launches l
+    LEFT JOIN 
+        table_vk t
+        ON l.userId = t.userId
+    GROUP BY 
+        l.userId, l.week_start
+)
+
+SELECT 
+    COUNT(userId) AS users,
+    week_start AS week,
+    ROUND(100.0 * SUM(update_users) / COUNT(userId), 2) AS CR
+FROM 
+    updates
+GROUP BY 
+    week_start
+ORDER BY 
+    week_start;
